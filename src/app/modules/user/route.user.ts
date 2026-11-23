@@ -77,6 +77,9 @@ router.post(
     userControllers.changePassword,
 );
 
+// GET /api/v1/users/social-proof  — public, no auth
+router.get('/social-proof', userControllers.getSocialProofUsers);
+
 // PATCH /api/v1/users/:id/role   — change a user's role
 router.patch(
     '/:id/role',

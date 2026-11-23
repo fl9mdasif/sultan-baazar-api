@@ -156,7 +156,20 @@ const changePassword = catchAsync(async (req, res) => {
     });
 });
 
+// GET /api/v1/users/social-proof  — public, no auth
+const getSocialProofUsers = catchAsync(async (_req, res) => {
+    const result = await userServices.getSocialProofUsers();
+    response.createSendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: 'Social proof users',
+        data: result,
+    });
+});
+
 export const userControllers = {
+    // Public
+    getSocialProofUsers,
     // Address management (user)
     getAddresses,
     addAddress,

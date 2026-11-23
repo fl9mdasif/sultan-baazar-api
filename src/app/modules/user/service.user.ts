@@ -325,6 +325,22 @@ const changePassword = async (
 };
 
 
+// ── PUBLIC: Social proof avatars ─────────────────────────────────────────────
+const getSocialProofUsers = async () => {
+    const admin = await User.findOne({ role: 'admin', isBlocked: false })
+        .select('username profilePicture role')
+        .sort({ createdAt: 1 })
+        .lean();
+
+    const recent = await User.find({ role: 'user', isBlocked: false, isGuest: false })
+        .select('username profilePicture role')
+        .sort({ createdAt: -1 })
+        .limit(2)
+        .lean();
+
+    return ([admin, ...recent] as (typeof admin)[]).filter(Boolean).slice(0, 3);
+};
+
 export const userServices = {
     getAddresses,
     addAddress,
@@ -337,6 +353,9 @@ export const userServices = {
     getMyProfile,
     updateProfile,
     changePassword,
+
+    // ── Public ────────────────────────────────────────────────────────
+    getSocialProofUsers,
 
     // ── Superadmin ────────────────────────────────────────────────────
     getAllUsers,
