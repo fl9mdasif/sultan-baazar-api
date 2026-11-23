@@ -10,8 +10,8 @@ const app: Application = express();
 
 const allowedOrigins = [
   'http://localhost:3000',
-  'https://sultan-bazar.com',
-  'https://www.sultan-bazar.com',
+  'https://sultanbaazar.com',
+  'https://www.sultanbaazar.com',
 ];
 
 app.use(cors({
