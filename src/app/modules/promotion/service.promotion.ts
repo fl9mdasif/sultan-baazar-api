@@ -26,15 +26,15 @@ const remove = async (id: string) => {
   return promotion;
 };
 
-export const resolvePromotion = async (code: string, subtotal: number, userId: string, session?: ClientSession, consume = false) => {
+export const resolvePromotion = async (code: string, subtotal: number, userId?: string, session?: ClientSession, consume = false) => {
   const now = new Date();
   const query = Promotion.findOne({ code: code.trim().toUpperCase(), isActive: true, $and: [{ $or: [{ startsAt: { $exists: false } }, { startsAt: { $lte: now } }] }, { $or: [{ expiresAt: { $exists: false } }, { expiresAt: { $gte: now } }] }] });
   if (session) query.session(session);
   const promotion = await query;
-  if (!promotion) throw new AppError(httpStatus.BAD_REQUEST, 'Coupon is invalid or expired', 'Invalid coupon');
+  if (!promotion) throw new AppError(httpStatus.BAD_REQUEST, 'Coupon not found or has expired', 'Invalid coupon');
   if (subtotal < promotion.minimumSubtotal) throw new AppError(httpStatus.BAD_REQUEST, `Minimum subtotal is ${promotion.minimumSubtotal}`, 'Coupon is not eligible');
   if (promotion.usageLimit && promotion.usedCount >= promotion.usageLimit) throw new AppError(httpStatus.BAD_REQUEST, 'Coupon usage limit has been reached', 'Coupon unavailable');
-  const priorUsage = await Order.countDocuments({ user: userId, 'promotion.code': promotion.code }).session(session ?? null);
+  const priorUsage = userId ? await Order.countDocuments({ user: userId, 'promotion.code': promotion.code }).session(session ?? null) : 0;
   if (priorUsage >= promotion.perUserLimit) throw new AppError(httpStatus.BAD_REQUEST, 'You have already used this coupon', 'Coupon limit reached');
   let discount = promotion.type === 'percentage' ? subtotal * promotion.value / 100 : promotion.value;
   if (promotion.maxDiscount != null) discount = Math.min(discount, promotion.maxDiscount);

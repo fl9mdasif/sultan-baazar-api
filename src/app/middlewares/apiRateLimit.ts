@@ -3,14 +3,14 @@ import httpStatus from 'http-status';
 
 type RateLimitEntry = { count: number; resetAt: number };
 
-const requests = new Map<string, RateLimitEntry>();
 const WINDOW_MS = 60 * 1000;
-const MAX_REQUESTS = 120;
 const CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
 
+const createRateLimit = (MAX_REQUESTS: number) => {
+const requests = new Map<string, RateLimitEntry>();
 let lastCleanupAt = 0;
 
-export const apiRateLimit = (req: Request, res: Response, next: NextFunction) => {
+return (req: Request, res: Response, next: NextFunction) => {
   const now = Date.now();
   if (now - lastCleanupAt >= CLEANUP_INTERVAL_MS) {
     for (const [key, entry] of requests) {
@@ -44,3 +44,8 @@ export const apiRateLimit = (req: Request, res: Response, next: NextFunction) =>
 
   next();
 };
+};
+
+export const apiRateLimit = createRateLimit(120);
+// Tighter limit for unauthenticated coupon lookups (blocks code guessing).
+export const couponPreviewRateLimit = createRateLimit(10);

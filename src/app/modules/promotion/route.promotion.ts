@@ -1,10 +1,12 @@
 import express from 'express';
 import authorize from '../../middlewares/authorize';
+import { couponPreviewRateLimit } from '../../middlewares/apiRateLimit';
 import validateRequest from '../../middlewares/validateRequest';
 import { promotionControllers } from './controller.promotion';
 import { promotionValidations } from './validation.promotion';
 const router = express.Router();
 router.post('/validate', authorize('placeOrder'), validateRequest(promotionValidations.validate), promotionControllers.validate);
+router.post('/preview', couponPreviewRateLimit, validateRequest(promotionValidations.validate), promotionControllers.preview);
 router.get('/', authorize('managePromotions'), promotionControllers.list);
 router.post('/', authorize('managePromotions'), validateRequest(promotionValidations.create), promotionControllers.create);
 router.patch('/:promotionId', authorize('managePromotions'), validateRequest(promotionValidations.update), promotionControllers.update);
