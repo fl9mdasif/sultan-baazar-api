@@ -1,4 +1,5 @@
 import httpStatus from 'http-status';
+import { escapeRegex } from '../../utils/escapeRegex';
 import mongoose, { ClientSession } from 'mongoose';
 import AppError from '../../errors/AppErrors';
 import config from '../../config';
@@ -192,9 +193,9 @@ const getAllOrders = async (query: Record<string, unknown>) => {
   if (query.search && typeof query.search === 'string') {
     const search = query.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').slice(0, 100);
     filter.$or = [
-      { orderNumber: { $regex: search, $options: 'i' } },
-      { 'shippingAddress.fullName': { $regex: search, $options: 'i' } },
-      { 'shippingAddress.phone': { $regex: search, $options: 'i' } },
+      { orderNumber: { $regex: escapeRegex(String(search).slice(0, 100)), $options: 'i' } },
+      { 'shippingAddress.fullName': { $regex: escapeRegex(String(search).slice(0, 100)), $options: 'i' } },
+      { 'shippingAddress.phone': { $regex: escapeRegex(String(search).slice(0, 100)), $options: 'i' } },
     ];
   }
 

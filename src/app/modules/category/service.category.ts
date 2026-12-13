@@ -1,4 +1,5 @@
 import httpStatus from 'http-status';
+import { escapeRegex } from '../../utils/escapeRegex';
 import AppError from '../../errors/AppErrors';
 import { TCategory } from './interface.category';
 import { Category } from './model.category';
@@ -12,7 +13,7 @@ const CATEGORY_SORTS: Record<string, Record<string, 1 | -1>> = {
 const createCategory = async (payload: TCategory) => {
   // Check for duplicate name (case-insensitive)
   const existingName = await Category.findOne({
-    name: { $regex: `^${payload.name}$`, $options: 'i' },
+    name: { $regex: `^${escapeRegex(payload.name)}$`, $options: 'i' },
   });
   if (existingName) {
     throw new AppError(
@@ -76,7 +77,7 @@ const updateCategory = async (
   // If name is being changed, check for duplicate (case-insensitive)
   if (payload.name) {
     const existingName = await Category.findOne({
-      name: { $regex: `^${payload.name}$`, $options: 'i' },
+      name: { $regex: `^${escapeRegex(payload.name)}$`, $options: 'i' },
       _id: { $ne: id },
     });
     if (existingName) {

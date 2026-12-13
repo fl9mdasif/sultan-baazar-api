@@ -1,4 +1,5 @@
 import httpStatus from 'http-status';
+import { escapeRegex } from '../../utils/escapeRegex';
 import AppError from '../../errors/AppErrors';
 import { TProduct } from './interface.product';
 import { Product } from './model.product';
@@ -8,7 +9,6 @@ import { Review } from '../review/model.review';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 const isObjectId = (val: string) => /^[a-f\d]{24}$/i.test(val);
-const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const PRODUCT_SORTS: Record<string, Record<string, 1 | -1>> = {
     newest: { createdAt: -1 }, oldest: { createdAt: 1 }, priceAsc: { 'variants.price': 1 }, priceDesc: { 'variants.price': -1 }, rating: { rating: -1 },
 };
@@ -17,7 +17,7 @@ const PRODUCT_SORTS: Record<string, Record<string, 1 | -1>> = {
 const createProduct = async (payload: TProduct) => {
     // Duplicate name check (case-insensitive)
     const existingName = await Product.findOne({
-        name: { $regex: `^${payload.name}$`, $options: 'i' },
+        name: { $regex: `^${escapeRegex(payload.name)}$`, $options: 'i' },
     });
     if (existingName) {
         throw new AppError(
@@ -126,7 +126,7 @@ const updateProduct = async (id: string, payload: Partial<TProduct>) => {
     // Duplicate name check (case-insensitive, exclude self)
     if (payload.name) {
         const existingName = await Product.findOne({
-            name: { $regex: `^${payload.name}$`, $options: 'i' },
+            name: { $regex: `^${escapeRegex(payload.name)}$`, $options: 'i' },
             _id: { $ne: id },
         });
         if (existingName) {

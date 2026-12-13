@@ -1,12 +1,23 @@
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
+import helmet from 'helmet';
 import express, { Application, NextFunction, Request, Response } from 'express';
 import globalErrorHandler from './app/middlewares/globalErrorHandler';
 import notFound from './app/middlewares/notFound';
 import { apiRateLimit } from './app/middlewares/apiRateLimit';
+import { sanitizeInput } from './app/middlewares/sanitizeInput';
 import router from './app/routes';
 
 const app: Application = express();
+
+// Behind Hostinger's reverse proxy: use the real client IP (rate limits) and hide Express.
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use(helmet({
+  contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
+  crossOriginResourcePolicy: { policy: 'cross-origin' }, // images/API are consumed from the storefront origin
+  hsts: { maxAge: 15552000, includeSubDomains: true },
+}));
 
 const allowedOrigins = [
   'http://localhost:3000',
@@ -17,7 +28,7 @@ const allowedOrigins = [
 app.use(cors({
   origin(origin, callback) {
     if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
-    return callback(new Error('Not allowed by CORS'));
+    return callback(null, false); // no CORS headers → browser blocks it; no 500
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
@@ -34,6 +45,7 @@ app.use((_req: Request, res: Response, next: NextFunction) => {
 
 app.use(express.json({ limit: '100kb' }));
 app.use(cookieParser());
+app.use(sanitizeInput);
 app.use('/api/v1', apiRateLimit, router);
 
 app.get('/', (_req: Request, res: Response) => {
