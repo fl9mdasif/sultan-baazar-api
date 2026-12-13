@@ -6,7 +6,8 @@ export interface TVariant {
     price: number;
     discountPrice?: number;
     stock: number;
-    weight?: number;                         // grams
+    weight?: number;                         // numeric value, measured in weightUnit
+    weightUnit?: 'kg' | 'gm' | 'l' | 'ml';   // defaults to 'gm' for legacy data
     images?: string[];
     isAvailable?: boolean;
     attributes?: Map<string, string>;        // { color: "yellow", size: "500ml" }

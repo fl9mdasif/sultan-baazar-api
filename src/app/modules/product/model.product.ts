@@ -7,7 +7,8 @@ const variantSchema = new Schema({
     price: { type: Number, required: true },
     discountPrice: { type: Number },               // sale price
     stock: { type: Number, required: true, default: 0 },
-    weight: { type: Number },                      // in grams, useful for shipping
+    weight: { type: Number },                      // numeric value, measured in `weightUnit`
+    weightUnit: { type: String, enum: ['kg', 'gm', 'l', 'ml'], default: 'gm' }, // kg | gm | l | ml
     images: [{ type: String }],                    // variant-specific images
     isAvailable: { type: Boolean, default: true },
     attributes: {                                  // flexible key-value for any extra specs
