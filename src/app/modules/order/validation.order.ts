@@ -29,6 +29,12 @@ const placeOrderValidationSchema = z.object({
         }),
         note: z.string().optional(),
         couponCode: z.string().trim().max(32).optional(),
+        // Meta browser identifiers used only for Conversions API attribution.
+        tracking: z.object({
+            fbp: z.string().trim().max(200).optional(),
+            fbc: z.string().trim().max(500).optional(),
+            eventSourceUrl: z.string().trim().url().max(2000).optional(),
+        }).optional(),
     }),
 });
 

@@ -7,7 +7,13 @@ import { activityLogServices } from '../activity-log/service.activity-log';
 // POST /api/orders  — logged-in user places an order
 const placeOrder = catchAsync(async (req, res) => {
     const userId = req.user._id;
-    const result = await orderServices.placeOrder(userId, req.body);
+    // The app runs behind a proxy: prefer the first x-forwarded-for hop, then req.ip.
+    const forwarded = req.headers['x-forwarded-for'];
+    const forwardedIp = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(',')[0]?.trim();
+    const result = await orderServices.placeOrder(userId, req.body, {
+        clientIp: forwardedIp || req.ip,
+        userAgent: req.headers['user-agent'],
+    });
 
     response.createSendResponse(res, {
         statusCode: httpStatus.CREATED,

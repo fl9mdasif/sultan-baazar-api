@@ -4,6 +4,7 @@ import mongoose, { ClientSession } from 'mongoose';
 import AppError from '../../errors/AppErrors';
 import config from '../../config';
 import { sendEmail } from '../../utils/sendEmail';
+import { sendPurchaseEvent } from '../../utils/metaCapi';
 import { createAdminOrderNotificationEmail, createUserOrderShippedEmail } from '../../helpers/emailTemplate';
 import { Cart } from '../cart/model.cart';
 import { Product } from '../product/model.product';
@@ -21,7 +22,9 @@ type PlaceOrderPayload = {
   paymentMethod: 'cod';
   note?: string;
   couponCode?: string;
+  tracking?: { fbp?: string; fbc?: string; eventSourceUrl?: string };
 };
+type RequestContext = { clientIp?: string; userAgent?: string };
 
 const ALLOWED_STATUS_TRANSITIONS: Record<TOrderStatus, TOrderStatus[]> = {
   pending: ['confirmed', 'cancelled'],
@@ -75,7 +78,7 @@ const restoreOrderStock = async (order: StockRestorableOrder, session: ClientSes
   }
 };
 
-const placeOrder = async (userId: string, payload: PlaceOrderPayload) => {
+const placeOrder = async (userId: string, payload: PlaceOrderPayload, context: RequestContext = {}) => {
   const session = await mongoose.startSession();
   let createdOrder: Awaited<ReturnType<typeof Order.create>>[number] | undefined;
   const items = consolidateItems(payload.items);
@@ -164,6 +167,28 @@ const placeOrder = async (userId: string, payload: PlaceOrderPayload) => {
     if (populatedOrder && config.admin_email) {
       await sendEmail(config.admin_email, `New Order Received: #${createdOrder!.orderNumber}`, createAdminOrderNotificationEmail(populatedOrder));
     }
+  })().catch(() => undefined);
+
+  // Meta Conversions API: fire-and-forget, after the transaction has committed.
+  // The value is the server-calculated total, never a client supplied one.
+  const placed = createdOrder;
+  void (async () => {
+    const buyer = await Order.findById(placed._id).populate('user', 'email').lean();
+    const buyerEmail = (buyer?.user as unknown as { email?: string } | undefined)?.email;
+    await sendPurchaseEvent({
+      eventId: String(placed._id),
+      value: placed.totalAmount,
+      contentIds: [...new Set(placed.items.map((item) => String(item.product)))],
+      numItems: placed.items.reduce((sum, item) => sum + item.quantity, 0),
+      phone: payload.shippingAddress.phone,
+      email: buyerEmail,
+      fullName: payload.shippingAddress.fullName,
+      clientIp: context.clientIp,
+      userAgent: context.userAgent,
+      fbp: payload.tracking?.fbp,
+      fbc: payload.tracking?.fbc,
+      eventSourceUrl: payload.tracking?.eventSourceUrl,
+    });
   })().catch(() => undefined);
 
   return createdOrder;

@@ -32,6 +32,9 @@ export default {
   cloud_api_secret: process.env.CLOUD_API_SECRET,
   plunk_secret_key: process.env.PLUNK_SECRET_KEY,
   admin_email: process.env.ADMIN_EMAIL,
+  fb_pixel_id: process.env.FB_PIXEL_ID,
+  fb_capi_token: process.env.FB_CAPI_TOKEN,
+  fb_test_event_code: process.env.FB_TEST_EVENT_CODE,
   shipping_charge: readNonNegativeNumber(process.env.SHIPPING_CHARGE, 60),
   free_shipping_threshold: readNonNegativeNumber(process.env.FREE_SHIPPING_THRESHOLD, 50000),
 };
