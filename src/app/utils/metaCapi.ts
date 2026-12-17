@@ -98,14 +98,21 @@ const postOnce = async (pixelId: string, body: string) => {
 export const sendPurchaseEvent = async (input: PurchaseEventInput): Promise<void> => {
   const pixelId = config.fb_pixel_id;
   const token = config.fb_capi_token;
-  if (!pixelId || !token) return;
+  if (!pixelId || !token) {
+    console.warn(`[metaCapi] Skipped: ${!pixelId ? 'FB_PIXEL_ID' : 'FB_CAPI_TOKEN'} is not set on this server`);
+    return;
+  }
 
   try {
+    console.log(`[metaCapi] Sending Purchase event_id=${input.eventId}`);
     const body = JSON.stringify({ ...buildPurchasePayload(input), access_token: token });
     for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
       try {
         const res = await postOnce(pixelId, body);
-        if (res.ok) return;
+        if (res.ok) {
+          console.log(`[metaCapi] Purchase accepted event_id=${input.eventId} status=${res.status}`);
+          return;
+        }
         const retryable = res.status >= 500 || res.status === 429;
         if (!retryable || attempt === RETRY_DELAYS_MS.length) {
           let traceId = '';

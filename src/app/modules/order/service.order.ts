@@ -169,10 +169,13 @@ const placeOrder = async (userId: string, payload: PlaceOrderPayload, context: R
     }
   })().catch(() => undefined);
 
-  // Meta Conversions API: fire-and-forget, after the transaction has committed.
-  // The value is the server-calculated total, never a client supplied one.
+  // Meta Conversions API, after the transaction has committed. The value is the
+  // server-calculated total, never a client supplied one. On serverless hosting the
+  // process can be frozen right after the response is sent, so a pure fire-and-forget
+  // call may never finish. We wait for it, but never longer than 3 seconds, and it
+  // can never throw, so a slow or failing Meta API cannot fail or stall the order.
   const placed = createdOrder;
-  void (async () => {
+  const metaDispatch = (async () => {
     const buyer = await Order.findById(placed._id).populate('user', 'email').lean();
     const buyerEmail = (buyer?.user as unknown as { email?: string } | undefined)?.email;
     await sendPurchaseEvent({
@@ -190,6 +193,7 @@ const placeOrder = async (userId: string, payload: PlaceOrderPayload, context: R
       eventSourceUrl: payload.tracking?.eventSourceUrl,
     });
   })().catch(() => undefined);
+  await Promise.race([metaDispatch, new Promise((resolve) => setTimeout(resolve, 3000))]);
 
   return createdOrder;
 };
