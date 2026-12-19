@@ -39,6 +39,7 @@ const userSchema = new Schema<TUser, UserModel>(
 
     isBlocked: { type: Boolean, default: false },
     isGuest: { type: Boolean, default: false },
+    notifyEmail: { type: String },
 
     passwordChangedAt: { type: Date },
 

@@ -45,6 +45,7 @@ const productSchema = new Schema(
         },
 
         isFeatured: { type: Boolean, default: false },
+        freeDelivery: { type: Boolean, default: false },            // no delivery charge when every item in the order has this
         metaTitle: { type: String },                                // SEO
         metaDescription: { type: String },                         // SEO
     },

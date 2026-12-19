@@ -31,6 +31,8 @@ export interface TUser {
   profilePicture?: string;
   role: 'user' | 'admin' | 'superAdmin';
   isGuest?: boolean;
+  // Real email of a guest whose email already belongs to another account (never used to log in).
+  notifyEmail?: string;
   isBlocked?: boolean;
   passwordChangedAt?: Date;
   savedAddresses?: TSavedAddress[];

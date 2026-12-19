@@ -30,7 +30,7 @@ const userRegistrationValidation = z.object({
 
 const guestCheckoutValidationSchema = z.object({
   body: z.object({
-    email: z.string().email(),
+    email: z.union([z.literal(''), z.string().trim().email()]).optional(),
     fullName: z.string().trim().min(1).max(100),
     phone: z.string().trim().min(1).max(30),
   }),

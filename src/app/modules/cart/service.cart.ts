@@ -53,7 +53,7 @@ const addToCart = async (userId: string, payload: { productId: string; variantId
 const getCart = async (userId: string) => {
     const cart = await Cart.findOne({ user: userId }).populate({
         path: 'items.product',
-        select: 'name thumbnail variants slug',
+        select: 'name thumbnail variants slug freeDelivery',
     });
     return cart;
 };

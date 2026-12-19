@@ -7,40 +7,65 @@ const { User } = require('../dist/app/modules/auth/model.auth');
 const { authServices } = require('../dist/app/modules/auth/service.auth');
 const mongoose = require('mongoose');
 
-test('guest checkout never turns a shipping email into an account identity', async () => {
+const withStubbedUsers = async (existing, run) => {
   const originalCreate = User.create;
+  const originalExists = User.exists;
   const originalConfig = {
     jwt_access_secret: config.jwt_access_secret,
     jwt_access_expires_in: config.jwt_access_expires_in,
     jwt_refresh_secret: config.jwt_refresh_secret,
     jwt_refresh_expires_in: config.jwt_refresh_expires_in,
   };
-  let createdGuest;
-
+  const state = { created: undefined };
   config.jwt_access_secret = 'test-access-secret';
   config.jwt_access_expires_in = '15m';
   config.jwt_refresh_secret = 'test-refresh-secret';
   config.jwt_refresh_expires_in = '7d';
+  User.exists = async () => (existing ? { _id: 'existing' } : null);
   User.create = async (payload) => {
-    createdGuest = payload;
+    state.created = payload;
     return { _id: '507f1f77bcf86cd799439011', ...payload };
   };
-
   try {
-    const result = await authServices.guestCheckout('customer@example.com', 'Customer Name', '01700000000');
-
-    assert.equal(createdGuest.isGuest, true);
-    assert.equal(createdGuest.role, 'user');
-    assert.match(createdGuest.email, /^guest_[a-f0-9-]+@guest\.invalid$/);
-    assert.notEqual(createdGuest.email, 'customer@example.com');
-    assert.notEqual(createdGuest.password, '123456');
-    assert.equal(result.user.email, createdGuest.email);
-    assert.ok(result.accessToken);
-    assert.ok(result.refreshToken);
+    return await run(state);
   } finally {
     User.create = originalCreate;
+    User.exists = originalExists;
     Object.assign(config, originalConfig);
   }
+};
+
+test('guest checkout without an email keeps an isolated placeholder identity', async () => {
+  await withStubbedUsers(false, async (state) => {
+    const result = await authServices.guestCheckout(undefined, 'Customer Name', '01700000000');
+    assert.equal(state.created.isGuest, true);
+    assert.equal(state.created.role, 'user');
+    assert.match(state.created.email, /^guest_[a-f0-9-]+@guest\.invalid$/);
+    assert.equal(state.created.notifyEmail, undefined);
+    assert.notEqual(state.created.password, '123456');
+    assert.equal(result.user.email, state.created.email);
+    assert.ok(result.accessToken);
+    assert.ok(result.refreshToken);
+  });
+});
+
+test('guest checkout with an unused email creates the account under that email with an unknown random password', async () => {
+  await withStubbedUsers(false, async (state) => {
+    await authServices.guestCheckout('  Customer@Example.com ', 'Customer Name', '01700000000');
+    assert.equal(state.created.email, 'customer@example.com');
+    assert.equal(state.created.isGuest, true);
+    assert.equal(state.created.notifyEmail, undefined);
+    assert.match(state.created.password, /^[a-f0-9]{64}$/);
+  });
+});
+
+test('guest checkout never takes over an account that already owns the email', async () => {
+  await withStubbedUsers(true, async (state) => {
+    await authServices.guestCheckout('customer@example.com', 'Customer Name', '01700000000');
+    assert.match(state.created.email, /^guest_[a-f0-9-]+@guest\.invalid$/);
+    assert.equal(state.created.notifyEmail, 'customer@example.com');
+    assert.equal(state.created.isGuest, true);
+  });
 });
 
 test('checkout does not disclose a reusable default password', () => {

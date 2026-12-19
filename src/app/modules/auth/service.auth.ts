@@ -8,15 +8,23 @@ import config from '../../config';
 import bcrypt from 'bcrypt';
 import { createToken, verifyToken } from './utils.auth';
 import { JwtPayload } from 'jsonwebtoken';
+import { escapeRegex } from '../../utils/escapeRegex';
 
 const registerUser = async (payload: TUser) => User.create({ ...payload, role: 'user', isGuest: false });
 
 // A shipping email is never used to find or authenticate an existing account.
-const guestCheckout = async (_email: string, _fullName: string, phone: string) => {
+// With a real email that no account owns yet, the guest account is created under that email
+// with an unknown random password; the login password is issued once, in the order email.
+// If the email already belongs to an account, that account is left untouched and the email
+// is only kept as notifyEmail so the order confirmation can still reach the customer.
+const guestCheckout = async (email: string | undefined, _fullName: string, phone: string) => {
   const guestId = randomUUID();
+  const realEmail = email?.trim().toLowerCase() || undefined;
+  const taken = realEmail ? await User.exists({ email: { $regex: `^${escapeRegex(realEmail)}$`, $options: 'i' } }) : null;
   const user = await User.create({
     username: `guest_${guestId}`,
-    email: `guest_${guestId}@guest.invalid`,
+    email: realEmail && !taken ? realEmail : `guest_${guestId}@guest.invalid`,
+    notifyEmail: realEmail && taken ? realEmail : undefined,
     contactNumber: phone,
     password: randomBytes(32).toString('hex'),
     role: 'user',

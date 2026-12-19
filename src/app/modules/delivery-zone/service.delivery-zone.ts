@@ -43,7 +43,9 @@ const deleteDeliveryZone = async (id: string) => {
   return zone;
 };
 
-export const getShippingRuleForDistrict = async (district: string, subtotal: number, session?: ClientSession) => {
+// The district must always be deliverable. The charge is waived when every item in the order is a
+// free-delivery product, or when the subtotal reaches the free-shipping threshold.
+export const getShippingRuleForDistrict = async (district: string, subtotal: number, session?: ClientSession, allItemsFreeDelivery = false) => {
   const activeZoneCount = await DeliveryZone.countDocuments({ isActive: true }).session(session ?? null);
   const query = DeliveryZone.findOne({ isActive: true, districts: new RegExp(`^${escapeRegex(district.trim())}$`, 'i') });
   if (session) query.session(session);
@@ -56,7 +58,7 @@ export const getShippingRuleForDistrict = async (district: string, subtotal: num
   const shippingCharge = zone?.shippingCharge ?? config.shipping_charge;
   const freeShippingThreshold = zone?.freeShippingThreshold ?? config.free_shipping_threshold;
   return {
-    shippingCharge: subtotal >= freeShippingThreshold ? 0 : shippingCharge,
+    shippingCharge: allItemsFreeDelivery || subtotal >= freeShippingThreshold ? 0 : shippingCharge,
     deliveryZone: zone ? { zoneId: zone._id, name: zone.name, shippingCharge, freeShippingThreshold } : undefined,
   };
 };

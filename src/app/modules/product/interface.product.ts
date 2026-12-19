@@ -28,6 +28,7 @@ export interface TProduct {
     reviewCount?: number;
     status?: TProductStatus;
     isFeatured?: boolean;
+    freeDelivery?: boolean;
     metaTitle?: string;
     metaDescription?: string;
 }

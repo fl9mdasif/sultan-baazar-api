@@ -5,7 +5,10 @@ import AppError from '../../errors/AppErrors';
 import config from '../../config';
 import { sendEmail } from '../../utils/sendEmail';
 import { sendPurchaseEvent } from '../../utils/metaCapi';
-import { createAdminOrderNotificationEmail, createUserOrderShippedEmail } from '../../helpers/emailTemplate';
+import bcrypt from 'bcrypt';
+import { generatePassword } from '../../utils/generatePassword';
+import { User } from '../auth/model.auth';
+import { createCustomerOrderConfirmationEmail, createUserOrderShippedEmail } from '../../helpers/emailTemplate';
 import { Cart } from '../cart/model.cart';
 import { Product } from '../product/model.product';
 import { userServices } from '../user/service.user';
@@ -78,6 +81,51 @@ const restoreOrderStock = async (order: StockRestorableOrder, session: ClientSes
   }
 };
 
+const isPlaceholderEmail = (email?: string | null) => !email || email.endsWith('@guest.invalid');
+
+// Emails the order details to the customer. A guest with a real email, whose account was
+// created for this checkout, also receives a one-time password in the same email: it is
+// generated here, only its hash is stored, and the plaintext is never logged or kept.
+const sendOrderConfirmation = async (orderId: string, userId: string) => {
+  const user = await User.findById(userId).lean();
+  if (!user) return;
+  const recipient = !isPlaceholderEmail(user.email) ? user.email : user.notifyEmail;
+  if (isPlaceholderEmail(recipient)) return;
+
+  const populatedOrder = await Order.findById(orderId).populate('items.product', 'name thumbnail');
+  if (!populatedOrder) return;
+
+  let password: string | undefined;
+  let previousHash: string | undefined;
+  if (user.isGuest && !isPlaceholderEmail(user.email)) {
+    const candidate = generatePassword();
+    const hashed = await bcrypt.hash(candidate, Number(config.bcrypt_salt_round));
+    // Atomic claim: only the first order of this guest gets to issue the password.
+    const claimed = await User.findOneAndUpdate({ _id: userId, isGuest: true }, { password: hashed, isGuest: false });
+    if (claimed) {
+      password = candidate;
+      previousHash = claimed.password;
+    }
+  }
+
+  const result = await sendEmail(
+    recipient as string,
+    `আপনার অর্ডার #${populatedOrder.orderNumber} নিশ্চিত হয়েছে`,
+    createCustomerOrderConfirmationEmail(populatedOrder, {
+      siteUrl: config.client_url,
+      loginEmail: password ? user.email : undefined,
+      password,
+      hasExistingAccount: isPlaceholderEmail(user.email) && !!user.notifyEmail,
+    }),
+  );
+
+  // If the email could not be delivered, nobody learned the new password: give the account
+  // back its previous (unknown) one and mark it as a guest again so the next order retries.
+  if (password && previousHash && result?.delivered !== true) {
+    await User.updateOne({ _id: userId }, { password: previousHash, isGuest: true });
+  }
+};
+
 const placeOrder = async (userId: string, payload: PlaceOrderPayload, context: RequestContext = {}) => {
   const session = await mongoose.startSession();
   let createdOrder: Awaited<ReturnType<typeof Order.create>>[number] | undefined;
@@ -86,6 +134,7 @@ const placeOrder = async (userId: string, payload: PlaceOrderPayload, context: R
   try {
     await session.withTransaction(async () => {
       let subtotal = 0;
+      let allItemsFreeDelivery = items.length > 0;
       const orderItems: TOrder['items'] = [];
 
       for (const item of items) {
@@ -114,6 +163,7 @@ const placeOrder = async (userId: string, payload: PlaceOrderPayload, context: R
           throw new AppError(httpStatus.BAD_REQUEST, `Insufficient stock for ${product.name} - ${variant.name}`, 'Insufficient stock');
         }
 
+        if (!product.freeDelivery) allItemsFreeDelivery = false;
         const price = variant.discountPrice ?? variant.price;
         const totalPrice = price * item.quantity;
         subtotal += totalPrice;
@@ -131,7 +181,7 @@ const placeOrder = async (userId: string, payload: PlaceOrderPayload, context: R
         });
       }
 
-      const { shippingCharge, deliveryZone } = await getShippingRuleForDistrict(payload.shippingAddress.district, subtotal, session);
+      const { shippingCharge, deliveryZone } = await getShippingRuleForDistrict(payload.shippingAddress.district, subtotal, session, allItemsFreeDelivery);
       const promotionResult = payload.couponCode ? await resolvePromotion(payload.couponCode, subtotal, userId, session, true) : undefined;
       const discount = promotionResult?.discount ?? 0;
       const totalAmount = subtotal - discount + shippingCharge;
@@ -162,12 +212,11 @@ const placeOrder = async (userId: string, payload: PlaceOrderPayload, context: R
 
   // Address saving and notifications happen only after a successful transaction.
   void userServices.autoSaveAddressFromOrder(userId, payload.shippingAddress);
-  void (async () => {
-    const populatedOrder = await Order.findById(createdOrder!._id).populate('items.product', 'name thumbnail');
-    if (populatedOrder && config.admin_email) {
-      await sendEmail(config.admin_email, `New Order Received: #${createdOrder!.orderNumber}`, createAdminOrderNotificationEmail(populatedOrder));
-    }
-  })().catch(() => undefined);
+  // The confirmation goes to the customer only. Like the Meta call below, we wait for it
+  // for at most 3 seconds so a frozen serverless process cannot drop it, and it can never
+  // throw or stall the order.
+  const confirmationDispatch = sendOrderConfirmation(String(createdOrder._id), userId).catch(() => undefined);
+  await Promise.race([confirmationDispatch, new Promise((resolve) => setTimeout(resolve, 3000))]);
 
   // Meta Conversions API, after the transaction has committed. The value is the
   // server-calculated total, never a client supplied one. On serverless hosting the
