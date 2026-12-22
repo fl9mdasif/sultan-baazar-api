@@ -29,6 +29,7 @@ export interface TProduct {
     status?: TProductStatus;
     isFeatured?: boolean;
     freeDelivery?: boolean;
+    origin?: string;
     metaTitle?: string;
     metaDescription?: string;
 }

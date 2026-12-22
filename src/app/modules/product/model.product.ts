@@ -46,6 +46,7 @@ const productSchema = new Schema(
 
         isFeatured: { type: Boolean, default: false },
         freeDelivery: { type: Boolean, default: false },            // no delivery charge when every item in the order has this
+        origin: { type: String, trim: true, default: 'Bangladesh' },        // country of origin shown on the product page
         metaTitle: { type: String },                                // SEO
         metaDescription: { type: String },                         // SEO
     },
